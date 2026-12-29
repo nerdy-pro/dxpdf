@@ -16,12 +16,13 @@ impl PackageContents {
     pub fn from_bytes(data: &[u8]) -> Result<Self> {
         let cursor = std::io::Cursor::new(data);
         let mut archive = zip::ZipArchive::new(cursor)?;
+        archive.validate_header_consistency()?;
         let mut parts = HashMap::with_capacity(archive.len());
 
         for i in 0..archive.len() {
             let mut file = archive.by_index(i)?;
-            let name = normalize_path(file.name());
-            let mut buf = Vec::with_capacity(file.size() as usize);
+            let name = normalize_path(file.name()?.as_ref());
+            let mut buf = Vec::new();
             file.read_to_end(&mut buf)?;
             parts.insert(name, buf);
         }
