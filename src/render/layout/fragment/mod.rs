@@ -101,7 +101,7 @@ pub(crate) const NOTE_REF_BASELINE_OFFSET_RATIO: f32 = 0.4;
 /// render** candidate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextEffects {
-    /// §17.3.2.31: a hard copy "beneath the text and to its right".
+    /// §17.3.2.31: a hard copy below the glyph toward its writing direction.
     pub shadow: bool,
     /// §17.3.2.23: "a one pixel wide border around the inside and outside
     /// borders of each character glyph".
@@ -130,11 +130,9 @@ impl TextEffects {
     /// device grid — so the screen pixel, 1/96 in = 0.75 pt.
     pub const RELIEF_OFFSET: Pt = Pt::new(0.75);
 
-    /// The stroke width of an outlined glyph: §17.3.2.23's "one pixel wide
-    /// border", again at 96 dpi. Centred on the contour, so half falls
-    /// inside and half outside — the "inside and outside borders" of the
-    /// spec's sentence.
-    pub const OUTLINE_STROKE_WIDTH: Pt = Pt::new(0.75);
+    /// §17.3.2.23 calls for a one-pixel outline. Zero selects Skia's
+    /// one-device-pixel hairline stroke width.
+    pub const OUTLINE_STROKE_WIDTH: Pt = Pt::ZERO;
 
     /// Resolve the model's four cascade-resolved toggles, applying the
     /// exclusivity precedence documented on the type.

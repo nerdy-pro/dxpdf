@@ -93,7 +93,7 @@ pub enum FrameKind {
     DropCap {
         /// Whether the cap is inline (`Drop`) or in the margin (`Margin`).
         style: DropCap,
-        /// Number of body-text lines the cap letter spans (default 3).
+        /// Number of body-text lines the cap letter spans (default 1).
         lines: u32,
         /// Horizontal space between cap and body text, in twips.
         h_space: Option<Dimension<Twips>>,
@@ -102,7 +102,7 @@ pub enum FrameKind {
     TextBox(TextBoxPositioning),
 }
 
-/// §17.18.16 ST_DropCap — the two active drop-cap styles.
+/// §17.18.20 ST_DropCap — the two active drop-cap styles.
 /// (`dropCap="none"` is represented by the absence of `FrameKind::DropCap`.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropCap {

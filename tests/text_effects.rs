@@ -18,7 +18,11 @@ use dxpdf::render::layout::draw_command::{DrawCommand, LayoutedPage};
 const TEST_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/test-files");
 
 fn pages() -> Vec<LayoutedPage> {
-    let path = Path::new(TEST_DIR).join("text-effects.docx");
+    fixture_pages("text-effects.docx")
+}
+
+fn fixture_pages(name: &str) -> Vec<LayoutedPage> {
+    let path = Path::new(TEST_DIR).join(name);
     let bytes =
         std::fs::read(&path).unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
     let doc = dxpdf::docx::parse(&bytes)
@@ -104,6 +108,14 @@ fn shadow_of_a_bright_run_is_black() {
     assert_eq!(main.2, (255, 0, 0), "…under the red text");
 }
 
+/// §17.3.2.31 puts the shadow below-left in right-to-left text.
+#[test]
+fn rtl_shadow_follows_the_run_direction() {
+    let (copy, main) = copy_and_main(&pages(), "צל");
+    assert!(copy.0 < main.0);
+    assert!(copy.1 > main.1);
+}
+
 /// §17.3.2.23: outline strokes the glyphs hollow — one command, flagged
 /// for the painter's stroke pass.
 #[test]
@@ -167,4 +179,77 @@ fn imprint_draws_its_relief_copy_up_left() {
     );
     assert_eq!(copy.2, LIGHT_GRAY);
     assert_eq!(main.2, WHITE);
+}
+
+#[test]
+fn drop_cap_run_effects_work_with_and_without_explicit_frame_anchors() {
+    for fixture in ["drop-cap-effects-probe.docx", "drop-cap-effects-word.docx"] {
+        let pages = fixture_pages(fixture);
+        let sections: Vec<_> = pages
+            .iter()
+            .filter(|page| !draws_of(std::slice::from_ref(page), "P").is_empty())
+            .collect();
+        let [drop, margin, controls] = sections.as_slice() else {
+            panic!("{fixture}: expected the drop, margin and ordinary plain glyphs");
+        };
+        let drop = std::slice::from_ref(*drop);
+        let margin = std::slice::from_ref(*margin);
+        let controls = std::slice::from_ref(*controls);
+
+        for section in [drop, margin, controls] {
+            assert_effect_glyphs(section);
+        }
+
+        let drop_cap = draws_of(drop, "P")[0];
+        let drop_body = draws_of(drop, "plain")[0];
+        let margin_cap = draws_of(margin, "P")[0];
+        let margin_body = draws_of(margin, "plain")[0];
+        let body_below_cap = draws_of(drop, "Second")[0];
+        let body_below_margin_cap = draws_of(margin, "Second")[0];
+        // §17.3.1.11: both caps accompany the next non-frame paragraph.
+        // The text wraps beside a dropped cap and shares its leading edge
+        // with consecutive lines when the cap sits in the margin.
+        assert!(
+            drop_body.0 > drop_cap.0 && drop_body.1 < body_below_cap.1,
+            "{fixture}"
+        );
+        assert!(margin_cap.0 < margin_body.0, "{fixture}");
+        assert!((margin_body.0 - body_below_margin_cap.0).abs() < 1e-4);
+        assert!(margin_cap.0 < drop_cap.0, "{fixture}");
+
+        let control_glyph = draws_of(controls, "P")[0];
+        let control_text = draws_of(controls, "plain")[0];
+        assert!(control_text.0 > control_glyph.0);
+        assert_eq!(control_text.1, control_glyph.1);
+    }
+}
+
+fn assert_effect_glyphs(pages: &[LayoutedPage]) {
+    for (token, stroked) in [("P", false), ("O", true)] {
+        let draws = draws_of(pages, token);
+        assert_eq!(draws.len(), 1, "{token}: expected one glyph");
+        assert_eq!((draws[0].2, draws[0].3), (BLACK, stroked));
+    }
+
+    for (token, main_color, stroked) in [
+        ("S", BLACK, false),
+        ("C", BLACK, true),
+        ("E", WHITE, false),
+        ("I", WHITE, false),
+    ] {
+        let (copy, main) = copy_and_main(pages, token);
+        assert_eq!((copy.2, copy.3), (LIGHT_GRAY, false));
+        assert_eq!((main.2, main.3), (main_color, stroked));
+        let (dx, dy) = (copy.0 - main.0, copy.1 - main.1);
+        assert!((dx - dy).abs() < 1e-4);
+        assert!(if token == "I" { dx < 0.0 } else { dx > 0.0 });
+    }
+
+    for label in [
+        "plain", "shadow", "outline", "emboss", "imprint", "combined",
+    ] {
+        let body = draws_of(pages, label);
+        assert_eq!(body.len(), 1, "{label}: body text draws once");
+        assert_eq!((body[0].2, body[0].3), (BLACK, false));
+    }
 }

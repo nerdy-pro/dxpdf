@@ -349,8 +349,8 @@ fn render_page(
                 text_paint.set_color4f(to_color4f(*color), None);
                 // §17.3.2.23 `w:outline` (issue #148): stroke the contours
                 // instead of filling them — the spec's "one pixel wide
-                // border around the inside and outside borders", a 96 dpi
-                // pixel centred on the contour. Reset on every command: the
+                // border around the inside and outside borders", expressed
+                // as a device-space hairline. Reset on every command: the
                 // paint is shared, and a stroke left switched on would
                 // hollow every glyph after the outlined run.
                 if *outline {

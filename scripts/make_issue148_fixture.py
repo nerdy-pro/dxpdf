@@ -10,6 +10,7 @@ run's draw commands by text alone:
 - SHDW      — shadow on default (black) text: the copy must be light gray.
 - SHDWRED   — shadow on red text: the copy must be black (the shadow colour
               is keyed on the text's luminance, not fixed).
+- צל        — a right-to-left shadow: the copy sits below-left.
 - OUTL      — outline: hollow glyphs, one stroked command.
 - SHOUT     — shadow + outline, the one combination §17.3.2.31 permits.
 - EMBS      — emboss: light-gray copy down-right, black text turns white.
@@ -41,6 +42,7 @@ RUNS = [
     ("PLAIN", ""),
     ("SHDW", "<w:shadow/>"),
     ("SHDWRED", '<w:shadow/><w:color w:val="FF0000"/>'),
+    ("צל", "<w:shadow/><w:rtl/>"),
     ("OUTL", "<w:outline/>"),
     ("SHOUT", "<w:shadow/><w:outline/>"),
     ("EMBS", "<w:emboss/>"),

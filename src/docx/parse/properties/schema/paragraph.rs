@@ -259,15 +259,17 @@ enum StDropCap {
 
 impl From<FramePrXml> for FrameKind {
     fn from(x: FramePrXml) -> Self {
+        // §17.3.1.11: an omitted drop-cap line span defaults to one line.
+        let lines = x.lines.unwrap_or(1);
         match x.drop_cap {
             Some(StDropCap::Drop) => Self::DropCap {
                 style: DropCap::Drop,
-                lines: x.lines.unwrap_or(3),
+                lines,
                 h_space: x.h_space,
             },
             Some(StDropCap::Margin) => Self::DropCap {
                 style: DropCap::Margin,
-                lines: x.lines.unwrap_or(3),
+                lines,
                 h_space: x.h_space,
             },
             Some(StDropCap::None) | None => Self::TextBox(TextBoxPositioning {
@@ -487,6 +489,28 @@ mod tests {
                 assert_eq!(*lines, 2);
             }
             other => panic!("expected DropCap, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn frame_pr_drop_cap_defaults_to_one_line_in_both_modes() {
+        for (mode, style) in [("drop", DropCap::Drop), ("margin", DropCap::Margin)] {
+            let omitted = parse(&format!(r#"<pPr><framePr dropCap="{mode}"/></pPr>"#));
+            let explicit = parse(&format!(
+                r#"<pPr><framePr dropCap="{mode}" lines="1"/></pPr>"#
+            ));
+            assert_eq!(
+                omitted.properties.frame_properties.get(),
+                explicit.properties.frame_properties.get(),
+            );
+            assert_eq!(
+                omitted.properties.frame_properties.cloned(),
+                Some(FrameKind::DropCap {
+                    style,
+                    lines: 1,
+                    h_space: None
+                }),
+            );
         }
     }
 

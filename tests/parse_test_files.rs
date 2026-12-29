@@ -437,6 +437,8 @@ const ALL_FILES: &[&str] = &[
     "shading-patterns.docx",
     "bidi-tabs.docx",
     "text-effects.docx",
+    "drop-cap-effects-probe.docx",
+    "drop-cap-effects-word.docx",
 ];
 
 #[test]

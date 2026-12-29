@@ -1,0 +1,26 @@
+name: PDF goldens
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  drop-cap-effects:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check drop-cap effects and report the known Word pagination difference
+        run: |
+          bash scripts/check_pdf_goldens.sh --expect-word-pagination-mismatch
+          echo '::warning::The unanchored drop-cap fixture renders as 3 pages in dxpdf and 5 in Word.'
+      - name: Upload PDF and page comparisons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: drop-cap-effects-comparisons
+          path: output/pdf-goldens/
+          if-no-files-found: ignore

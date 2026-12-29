@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::super::draw_command::{DrawCommand, OutlineMark};
 use super::super::fragment::{Fragment, LinkTarget};
 use super::types::{LineSpacingRule, MeasureTextFn, ParagraphStyle, TabStopDef};
-use super::{LineLayoutParams, LinePlacement, LEADER_CHAR_WIDTH_FALLBACK};
+use super::{emit_text_with_effects, LineLayoutParams, LinePlacement, LEADER_CHAR_WIDTH_FALLBACK};
 use crate::render::dimension::Pt;
 use crate::render::geometry::PtOffset;
 
@@ -789,6 +789,7 @@ pub(super) fn emit_line_commands(
                     baseline_offset,
                     text_offset,
                     shaped,
+                    level,
                     ..
                 } => {
                     let extra_after = if stretchable_gap_after(fragments, &order, pos) {
@@ -886,74 +887,27 @@ pub(super) fn emit_line_commands(
 
                     let y = *cursor_y + line.ascent + *baseline_offset;
 
-                    // §17.3.2.13/.18/.31 (issue #148): shadow and relief are
-                    // extra `Text` commands laid *under* the main glyphs —
-                    // same font, offset diagonally, in the effect colour —
-                    // so the painter needs nothing for them and a test can
-                    // read the whole effect off the command stream. Relief
-                    // also substitutes the main colour (black lifts to
-                    // white); the substituted colour is what the underline
-                    // below inherits, since an underline is drawn in the
-                    // text's colour. Outline is the one painter-side flag.
-                    let effects = font.effects;
-                    let mut paint_color = *color;
-                    let effect_copy = if let Some(relief) = effects.relief {
-                        let (copy_color, main_color) =
-                            crate::render::layout::fragment::TextEffects::relief_colors(*color);
-                        paint_color = main_color;
-                        let off =
-                            match relief {
-                                crate::render::layout::fragment::Relief::Emboss => {
-                                    crate::render::layout::fragment::TextEffects::RELIEF_OFFSET
-                                }
-                                crate::render::layout::fragment::Relief::Imprint => Pt::ZERO
-                                    - crate::render::layout::fragment::TextEffects::RELIEF_OFFSET,
-                            };
-                        Some((off, copy_color))
-                    } else if effects.shadow {
-                        Some((
-                            effects.shadow_offset(metrics.line_height()),
-                            crate::render::layout::fragment::TextEffects::shadow_color(*color),
-                        ))
-                    } else {
-                        None
-                    };
-                    if let Some((off, copy_color)) = effect_copy {
-                        commands.push(DrawCommand::Text {
-                            position: PtOffset::new(x + *text_offset + off, y + off),
+                    let paint_color = emit_text_with_effects(
+                        commands,
+                        PtOffset::new(x + *text_offset, y),
+                        *color,
+                        font.effects,
+                        *level,
+                        metrics.line_height(),
+                        |position, color, outline| DrawCommand::Text {
+                            position,
+                            color,
+                            outline,
                             text: text.clone(),
                             font_family: font.family.clone(),
                             char_spacing: font.char_spacing + distribution_extra,
                             font_size: font.size,
                             bold: font.bold,
                             italic: font.italic,
-                            color: copy_color,
                             text_scale: font.text_scale,
                             shaped: *shaped,
-                            // LibreOffice VCL's `ImplDrawSpecialText` (the
-                            // reference this module follows) always draws
-                            // the shadow/relief copy as a solid filled
-                            // glyph and applies the outline stroke only to
-                            // the main text afterward — never to the copy,
-                            // even when shadow+outline (§17.3.2.31's one
-                            // permitted combination) are both set.
-                            outline: false,
-                        });
-                    }
-
-                    commands.push(DrawCommand::Text {
-                        position: PtOffset::new(x + *text_offset, y),
-                        text: text.clone(),
-                        font_family: font.family.clone(),
-                        char_spacing: font.char_spacing + distribution_extra,
-                        font_size: font.size,
-                        bold: font.bold,
-                        italic: font.italic,
-                        color: paint_color,
-                        text_scale: font.text_scale,
-                        shaped: *shaped,
-                        outline: effects.outline,
-                    });
+                        },
+                    );
 
                     if let Some(link) = hyperlink_url {
                         let rect = crate::render::geometry::PtRect::from_xywh(

@@ -17,15 +17,61 @@ pub use types::*;
 use std::borrow::Cow;
 
 use super::draw_command::DrawCommand;
-use super::fragment::Fragment;
+use super::fragment::{Fragment, Relief, TextEffects};
 use super::BoxConstraints;
+use crate::i18n::bidi::BidiLevel;
 use crate::render::dimension::Pt;
 use crate::render::geometry::{PtOffset, PtRect, PtSize};
 
 use crate::render::layout::fragment::split_oversized_fragments;
+use crate::render::resolve::color::RgbColor;
 
 use borders::{emit_paragraph_borders_and_shading, emit_segment_borders_and_shading, SegmentEdges};
 use line_emit::{compute_line_placements, emit_line_commands, resolve_line_height};
+
+/// Emit legacy run effects at the glyph origin and return the main glyph colour.
+fn emit_text_with_effects(
+    commands: &mut Vec<DrawCommand>,
+    position: PtOffset,
+    color: RgbColor,
+    effects: TextEffects,
+    level: BidiLevel,
+    line_height: Pt,
+    make_command: impl Fn(PtOffset, RgbColor, bool) -> DrawCommand,
+) -> RgbColor {
+    let mut main_color = color;
+    let copy = if let Some(relief) = effects.relief {
+        let (copy_color, relief_color) = TextEffects::relief_colors(color);
+        main_color = relief_color;
+        let offset = match relief {
+            Relief::Emboss => TextEffects::RELIEF_OFFSET,
+            Relief::Imprint => -TextEffects::RELIEF_OFFSET,
+        };
+        Some((PtOffset::new(offset, offset), copy_color))
+    } else if effects.shadow {
+        // §17.3.2.31: the shadow sits below the glyph toward the end of
+        // its writing direction.
+        let down = effects.shadow_offset(line_height);
+        let across = if level.is_rtl() { -down } else { down };
+        Some((
+            PtOffset::new(across, down),
+            TextEffects::shadow_color(color),
+        ))
+    } else {
+        None
+    };
+
+    if let Some((offset, copy_color)) = copy {
+        // The copy is a fill, including when the main glyph is outlined.
+        commands.push(make_command(
+            PtOffset::new(position.x + offset.x, position.y + offset.y),
+            copy_color,
+            false,
+        ));
+    }
+    commands.push(make_command(position, main_color, effects.outline));
+    main_color
+}
 
 // ── Tab leader rendering constants ────────────────────────────────────────────
 
@@ -369,23 +415,38 @@ impl PlacedParagraph<'_> {
             };
             for frag in &dc.fragments {
                 if let Fragment::Text {
-                    text, font, color, ..
+                    text,
+                    font,
+                    color,
+                    metrics,
+                    level,
+                    ..
                 } = frag
                 {
-                    commands.push(DrawCommand::Text {
-                        // §17.3.2.23: drop caps do not carry the run effects.
-                        outline: false,
-                        shaped: None,
-                        position: PtOffset::new(dc_x, baseline_y),
-                        text: text.clone(),
-                        font_family: font.family.clone(),
-                        char_spacing: font.char_spacing,
-                        font_size: font.size,
-                        bold: font.bold,
-                        italic: font.italic,
-                        color: *color,
-                        text_scale: font.text_scale,
-                    });
+                    // The drop cap is text in its own frame (§17.3.1.11).
+                    // Apply the general run effect rules (§17.3.2.13/.18/.23/.31)
+                    // at the drop cap's own baseline and measured line height.
+                    emit_text_with_effects(
+                        commands,
+                        PtOffset::new(dc_x, baseline_y),
+                        *color,
+                        font.effects,
+                        *level,
+                        metrics.line_height(),
+                        |position, color, outline| DrawCommand::Text {
+                            position,
+                            color,
+                            outline,
+                            shaped: None,
+                            text: text.clone(),
+                            font_family: font.family.clone(),
+                            char_spacing: font.char_spacing,
+                            font_size: font.size,
+                            bold: font.bold,
+                            italic: font.italic,
+                            text_scale: font.text_scale,
+                        },
+                    );
                 }
             }
         }
