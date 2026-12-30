@@ -27,3 +27,6 @@ Documentation = "https://github.com/nerdy-pro/dxpdf#readme"
 
 [tool.maturin]
 features = ["python"]
+# The source distribution keeps Cargo.toml's local quick-xml patch. Cargo's
+# package file list excludes vendor/, so include the patch sources here.
+include = [{ path = "vendor/quick-xml-0.41.0/**/*", format = "sdist" }]
