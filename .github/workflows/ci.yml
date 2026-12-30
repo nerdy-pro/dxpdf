@@ -317,6 +317,10 @@ jobs:
       - name: Build wheel (macos)
         if: matrix.target.os == 'macos'
         uses: PyO3/maturin-action@v1
+        env:
+          # Rust 1.95's stripping can misalign Mach-O __LINKEDIT offsets
+          # that macOS 27 rejects. See rust-lang/rust#157750.
+          CARGO_PROFILE_RELEASE_STRIP: none
         with:
           args: --release --out dist --features python
           target: ${{ matrix.target.triple }}
@@ -332,6 +336,12 @@ jobs:
         if: matrix.target.os != 'windows'
         shell: bash
         run: python3 scripts/verify_wheel.py dist/*.whl
+
+      - name: Smoke-test the macOS wheel
+        if: matrix.target.os == 'macos'
+        run: |
+          python -m pip install --no-deps dist/*.whl
+          python -c "from pathlib import Path; import dxpdf; assert dxpdf.convert(Path('test-files/sample-docx-files-sample1.docx').read_bytes()).startswith(b'%PDF-')"
 
   # The Debian package (issue #92). Built inside a debian:12 container rather
   # than on the Ubuntu runner, for two reasons that both bite:
