@@ -1,0 +1,46 @@
+name: Linux Go archives
+
+on:
+  pull_request:
+    branches: [main, 'release/**']
+    paths:
+      - 'go/**'
+      - 'scripts/prepare_linux_capi_lib.py'
+      - 'scripts/split_capi_lib.py'
+      - '.github/workflows/build-capi-libs.yml'
+      - '.github/workflows/go-linux.yml'
+
+jobs:
+  verify:
+    name: Go 1.27.4 (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      CGO_ENABLED: "1"
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+          cache: false
+
+      - name: Install fontconfig headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev
+
+      - name: Check committed native archives
+        run: python3 scripts/prepare_linux_capi_lib.py --check go/internal/capi/lib/linux_${{ matrix.arch }}/*.a
+
+      - name: Link and test the Go bindings
+        working-directory: go
+        run: go test -race ./...
