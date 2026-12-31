@@ -190,7 +190,7 @@ jobs:
   # than committing directly — so the result is reviewed before it lands,
   # not just verified by CI.
   open-pr:
-    name: Open PR
+    name: Verify assembled libraries
     runs-on: ubuntu-latest
     needs: [build, generate-header]
     permissions:
@@ -265,29 +265,10 @@ jobs:
       - name: Refresh SOURCE_HASH
         run: UPDATE_CAPI_LIB_HASH=1 cargo test --test capi_lib_freshness
 
-      # A fixed branch name, not a per-run unique one: re-running this
-      # workflow before a prior PR merges updates that same PR instead of
-      # opening a duplicate.
-      - name: Open PR
-        uses: peter-evans/create-pull-request@v6
+      - name: Verify the assembled libraries and header
+        run: cargo test --test capi_lib_freshness --test capi_header --test capi_def
+
+      - uses: actions/upload-artifact@v4
         with:
-          commit-message: "chore: refresh committed capi libraries and SOURCE_HASH"
-          title: "Refresh Go-bindings static libraries"
-          body: |
-            Rebuilds `go/internal/capi/lib/<os_arch>/` for all five
-            supported platforms (darwin/arm64, darwin/amd64, linux/amd64,
-            linux/arm64, windows/amd64), regenerates
-            `go/internal/capi/dxpdf.h`, and restamps
-            `go/internal/capi/lib/SOURCE_HASH`.
-
-            Triggered manually via `workflow_dispatch`
-            (run ${{ github.run_id }}).
-
-            Every platform was verified with a real `go vet`/`go test -race`
-            run against its freshly rebuilt library, including darwin/amd64
-            — previously only cross-compiled and symbol-checked, now built
-            and tested natively on `macos-15-intel` — and windows/amd64,
-            which links `dxpdf.dll` dynamically rather than a static
-            archive (see `go/cgo_windows_amd64.go`).
-          branch: capi-libs-refresh
-          delete-branch: true
+          name: capi-source-hash
+          path: go/internal/capi/lib/SOURCE_HASH
