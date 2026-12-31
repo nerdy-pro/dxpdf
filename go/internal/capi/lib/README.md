@@ -45,8 +45,8 @@ cargo build --release --features capi [--target <triple>]
 cp target/[<triple>/]release/libdxpdf.a go/internal/capi/lib/<os>_<arch>/
 ```
 
-Then, for linux/amd64 and linux/arm64 specifically, split the result (see
-"Splitting" below) — their unsplit archive is over GitHub's 100 MB limit.
+Then, for linux/amd64 and linux/arm64, split and prepare the native archives
+as shown below. The unsplit archives are over GitHub's 100 MB limit.
 
 For windows_amd64, see "windows_amd64" below instead — it builds and
 commits a different pair of files, not `libdxpdf.a` directly.
@@ -66,7 +66,7 @@ is what `.github/workflows/build-capi-libs.yml`'s manual `workflow_dispatch`
 does across all five platforms in one run and opens as a PR — the steps
 above are for reproducing or debugging one platform by hand.
 
-## Splitting (linux/amd64, linux/arm64 only)
+## Preparing Linux archives
 
 Neither symbol-stripping (~3-7% smaller, measured on both platforms) nor
 LTO (which made the archive *larger* — it embeds LLVM bitcode for a
@@ -81,6 +81,8 @@ one archive or several.
 ```sh
 python3 scripts/split_capi_lib.py go/internal/capi/lib/linux_amd64/libdxpdf.a
 python3 scripts/split_capi_lib.py go/internal/capi/lib/linux_arm64/libdxpdf.a
+python3 scripts/prepare_linux_capi_lib.py go/internal/capi/lib/linux_amd64/libdxpdf_part*.a
+python3 scripts/prepare_linux_capi_lib.py go/internal/capi/lib/linux_arm64/libdxpdf_part*.a
 ```
 
 Requires GNU `ar`/`ranlib` — run on Linux or in a Linux container matching
@@ -93,6 +95,15 @@ module doc for why splitting works at all, and why the matching
 in one left-to-right pass each by default, and splitting one archive
 scatters mutually-referencing object files across the pieces). Verified
 end-to-end before being written up here — see AGENTS.md's Go-bindings note.
+
+Go 1.27.4 rejects archives with ELF linker-option sections or embedded LLVM
+bitcode (issue #263). The prebuilt Skia objects carry empty linker-option
+sections, and Rust's prebuilt standard library carries LLVM bitcode alongside
+its native code. The preparation step uses GNU `objcopy` to remove those
+sections and rebuild the archive index. It refuses to remove nonempty linker
+directives. The Go bindings link the same native code with the libraries
+listed in `#cgo LDFLAGS`. CI checks the committed archives and runs the
+bindings' tests with stock Go 1.27.4 on both Linux architectures.
 
 ## windows_amd64 (dxpdf.dll, not a static archive)
 

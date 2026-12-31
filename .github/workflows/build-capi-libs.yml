@@ -74,7 +74,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "${{ startsWith(matrix.os_arch, 'linux') && '1.27.4' || '1.22' }}"
 
       - name: Build the capi library
         run: cargo build --release --features capi
@@ -106,6 +106,10 @@ jobs:
       - name: Split the archive (Linux only)
         if: startsWith(matrix.os_arch, 'linux')
         run: python3 scripts/split_capi_lib.py go/internal/capi/lib/${{ matrix.os_arch }}/libdxpdf.a
+
+      - name: Prepare the native archives for cgo (Linux only)
+        if: startsWith(matrix.os_arch, 'linux')
+        run: python3 scripts/prepare_linux_capi_lib.py go/internal/capi/lib/${{ matrix.os_arch }}/libdxpdf_part*.a
 
       # windows_amd64 only: stage `dxpdf.dll` itself (what gets *loaded* at
       # runtime) plus a MinGW-native import library generated straight from
