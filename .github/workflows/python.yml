@@ -86,6 +86,10 @@ jobs:
       - name: Build wheels (macos)
         if: matrix.target.os == 'macos'
         uses: PyO3/maturin-action@v1
+        env:
+          # Rust 1.95's stripping can misalign Mach-O __LINKEDIT offsets
+          # that macOS 27 rejects. See rust-lang/rust#157750.
+          CARGO_PROFILE_RELEASE_STRIP: none
         with:
           args: --release --out dist --features python
           target: ${{ matrix.target.triple }}
@@ -96,6 +100,12 @@ jobs:
         with:
           args: --release --out dist --features python
           target: ${{ matrix.target.triple }}
+
+      - name: Smoke-test the macOS wheel
+        if: matrix.target.os == 'macos'
+        run: |
+          python -m pip install --no-deps dist/*.whl
+          python -c "from pathlib import Path; import dxpdf; assert dxpdf.convert(Path('test-files/sample-docx-files-sample1.docx').read_bytes()).startswith(b'%PDF-')"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -113,6 +123,13 @@ jobs:
         with:
           command: sdist
           args: --out dist
+
+      - name: Verify the source distribution resolves its dependencies
+        run: |
+          mkdir -p "$RUNNER_TEMP/dxpdf-sdist"
+          tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/dxpdf-sdist" --strip-components=1
+          cd "$RUNNER_TEMP/dxpdf-sdist"
+          cargo metadata --locked --features python --format-version 1 > /dev/null
 
       - uses: actions/upload-artifact@v4
         with:
